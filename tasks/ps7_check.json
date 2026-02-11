@@ -1,0 +1,11 @@
+{
+  "description": "Verify the task is executing under PowerShell 7 (pwsh). If started under Windows PowerShell 5.1, it re-launches itself under pwsh when available.",
+  "input_method": "environment",
+  "parameters": {
+    "message": {
+      "description": "A friendly message to echo back",
+      "type": "Optional[String]"
+    }
+  }
+}
+

@@ -1,0 +1,11 @@
+groups:
+  - name: puppet-enterprise-nodes
+    targets:
+      - name: windows-2025
+        uri: 10.253.22.137
+config:
+  transport:  pcp
+  pcp: 
+    cacert: "cacert.pem"
+    service-url: "https://pe2386.us-west1-c.c.customer-support-scratchpad.internal:8143"
+    token-file: "token"

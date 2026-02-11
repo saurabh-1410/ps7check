@@ -1,0 +1,69 @@
+#!/bin/zsh
+set -e
+
+SERVER=$1       # Primary
+SERVER2=$2      # Compiler
+default_label=workhours='8-19',geo='emea',owner='saurabh_dikshit',lifetime="50w",runschedule=daily,custom=$(basename "$PWD")
+
+# Launch both servers
+gcloud compute instances create "$SERVER" "$SERVER2" $(cat params-ubuntu) \
+  --metadata="ssh-keys=user:$(cat /Users/saurabh.dikshit/.ssh/id_rsa-acceptance.pub)" \
+  --labels=$default_label
+
+# Wait for boot
+sleep 20
+
+# Get IP addresses
+IPADR=$(gcloud compute instances list --filter="name=$SERVER" --format="value(networkInterfaces[0].networkIP)")
+IPADR2=$(gcloud compute instances list --filter="name=$SERVER2" --format="value(networkInterfaces[0].networkIP)")
+echo "Primary IP: $IPADR"
+echo "Compiler IP: $IPADR2"
+
+sleep 20
+
+# Get FQDNs using bolt
+RAW_OUTPUT=$(/opt/puppetlabs/bin/bolt command run "hostname -f" -t "$IPADR")
+RAW_OUTPUT2=$(/opt/puppetlabs/bin/bolt command run "hostname -f" -t "$IPADR2")
+
+FQDN=$(echo "$RAW_OUTPUT" | awk '/Finished on/{flag=1; next} flag {print; flag=0}' | xargs)
+FQDN2=$(echo "$RAW_OUTPUT2" | awk '/Finished on/{flag=1; next} flag {print; flag=0}' | xargs)
+echo "Primary FQDN: $FQDN"
+echo "Compiler FQDN: $FQDN2"
+
+# -------------------
+# Update inventory.yaml
+# -------------------
+INVENTORY_FILE="inventory.yaml"
+if [[ ! -f "$INVENTORY_FILE" ]]; then
+  echo "groups:" > "$INVENTORY_FILE"
+  echo "  - name: puppet-enterprise-nodes" >> "$INVENTORY_FILE"
+  echo "    targets: []" >> "$INVENTORY_FILE"
+fi
+
+# Remove any previous entries for these hosts, then add them fresh
+yq -i "
+  .groups[0].targets |=
+    map(select(.name != \"$FQDN\" and .name != \"$FQDN2\")) +
+    [{\"name\": \"$FQDN\", \"uri\": \"$IPADR\"}, {\"name\": \"$FQDN2\", \"uri\": \"$IPADR2\"}]
+" "$INVENTORY_FILE"
+
+echo " inventory.yaml updated:"
+cat "$INVENTORY_FILE"
+
+# -------------------
+# Update pe.json
+# -------------------
+PARAMS_FILE="pe.json"
+if [[ ! -f "$PARAMS_FILE" ]]; then
+  echo " $PARAMS_FILE not found"
+  exit 1
+fi
+
+jq --arg fqdn "$FQDN" --argjson comp "[\"$FQDN2\"]" \
+  '.primary_host = $fqdn | .compiler_hosts = $comp' "$PARAMS_FILE" > tmp.json && mv tmp.json "$PARAMS_FILE"
+
+echo "✅ pe.json updated:"
+cat "$PARAMS_FILE"
+
+# Uncomment to run the install plan
+/opt/puppetlabs/bin/bolt plan run peadm::install --inventory inventory.yaml --params @pe.json
