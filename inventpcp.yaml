@@ -1,8 +1,8 @@
 groups:
   - name: puppet-enterprise-nodes
     targets:
-      - name: windows-2025
-        uri: 10.253.22.137
+      - name: sdwin2025.us-west1-c.c.customer-support-scratchpad.internal
+        uri: sdwin2025.us-west1-c.c.customer-support-scratchpad.internal
 config:
   transport:  pcp
   pcp: 
