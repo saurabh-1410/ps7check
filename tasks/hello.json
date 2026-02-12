@@ -1,0 +1,4 @@
+{
+  "description": "Simple hello task that reports which PowerShell executed it.",
+  "input_method": "environment"
+}
